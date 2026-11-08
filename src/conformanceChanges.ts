@@ -87,7 +87,7 @@ export const CONFORMANCE_CHANGE_SETS: readonly ConformanceChangeSet[] = [
 		id: 'issue-20-remaining-ll-fallbacks',
 		issue: 20,
 		experiment: '022-remaining-ll-fallbacks',
-		title: 'Resolve declaration-section and bare-JOIN aliasing fallbacks locally',
+		title: 'Resolve declaration-section fallbacks locally',
 		control: PRE_ISSUE_20_OPTIMIZATIONS,
 		candidate: ALL_OPTIMIZATIONS,
 		policy: 'fallback-removal',

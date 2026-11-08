@@ -38,9 +38,8 @@ pnpm benchmark:quick
 ```
 
 `pnpm grammar:download` fetches the pinned `antlr/grammars-v4` commit, verifies
-every upstream digest, applies the ordered patches under `grammar/patches/`, and
-adds the TypeScript target imports. The upstream identity, patch digests, source
-PRs, and adapted digests are written to `grammar/pin.json`.
+every upstream digest, and adds the TypeScript target imports. The upstream
+identity and adapted digests are written to `grammar/pin.json`.
 
 `pnpm benchmark:quick` runs 15 files from the public synthetic corpus with one
 cold repetition. Full defaults use three cold repetitions, one warmup, and five
@@ -179,7 +178,7 @@ not extrapolate without a full-corpus manifest and an external decision report.
 
 | Path                  | Purpose                                                                    |
 | --------------------- | -------------------------------------------------------------------------- |
-| `grammar/`            | Pinned upstream sources, reviewed patches, generated TypeScript output     |
+| `grammar/`            | Pinned upstream sources, target adaptations, generated TypeScript output   |
 | `corpora/public/`     | Deterministic, redistributable source corpus                               |
 | `src/`                | Corpus manifest handling, statistics, runner, report assembly              |
 | `scripts/`            | Download, generation, corpus selection, benchmark, conformance entrypoints |
@@ -230,7 +229,7 @@ Every experiment must declare:
 
 1. the question and hypothesis;
 2. the corpus id, selection, and control;
-3. grammar, generator, runtime, and patch identities;
+3. grammar, generator, runtime, and adaptation identities;
 4. warmup, iteration, and cold-repetition counts;
 5. acceptance criteria;
 6. the result and the decision.
@@ -248,5 +247,5 @@ pnpm format:check
 pnpm test
 ```
 
-Generated parsers are reproducible. Regenerate them after changing a grammar
-patch; never edit generated output.
+Generated parsers are reproducible. Regenerate them after advancing the pinned
+grammar; never edit generated output.

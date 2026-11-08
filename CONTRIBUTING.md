@@ -5,16 +5,15 @@ This repository measures parser behavior. It does not ship an Oracle adapter.
 ## Before opening a change
 
 1. State the question the change answers.
-2. Record the corpus, grammar, patch, runtime, and repetition identities.
+2. Record the corpus, grammar, adaptation, runtime, and repetition identities.
 3. Run the control and candidate through the same manifest.
 4. Keep the result even when it contradicts the hypothesis.
 
 ## Grammar changes
 
-Never edit `grammar/upstream/`, `grammar/patched/`, `grammar/adapted/`, or
-generated code by hand.
+Never edit `grammar/upstream/`, `grammar/adapted/`, or generated code by hand.
 
-A grammar change is a new reviewed patch in `grammar/patches/` plus:
+A grammar change requires an upstream revision plus:
 
 - the reason;
 - the affected rule;

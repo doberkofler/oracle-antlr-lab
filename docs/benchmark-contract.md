@@ -168,7 +168,7 @@ faster. Pairing does not turn a tail selection into a full-corpus result.
 1. Same corpus manifest, source digests, and selection fingerprint.
 2. Same warmup, iteration, and cold-repetition counts.
 3. Same machine class and container limits.
-4. Grammar and patch identity recorded.
+4. Grammar and adaptation identity recorded.
 5. Runtime and generator versions recorded.
 6. No result from a superseded report is mixed into a current comparison.
 7. Same effective heap limit and DFA cache policy. `--allow-policy-mismatch` is

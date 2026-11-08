@@ -131,7 +131,6 @@ describe('conformance change sets', () => {
 		expect(CONFORMANCE_CHANGE_SETS[4]?.candidate).not.toContain('declareSpecs');
 		expect(CONFORMANCE_CHANGE_SETS[5]?.control).toEqual(CONFORMANCE_CHANGE_SETS[4]?.candidate);
 		expect(CONFORMANCE_CHANGE_SETS[5]?.candidate).toContain('declareSpecs');
-		expect(CONFORMANCE_CHANGE_SETS[5]?.candidate).toContain('joinAlias');
 		expect(CONFORMANCE_CHANGE_SETS[6]?.control).toEqual([]);
 		expect(CONFORMANCE_CHANGE_SETS.map((change) => change.experiment)).toEqual([
 			'005-general-element-part-optimization',

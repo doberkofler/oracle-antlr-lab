@@ -4,8 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { PlSqlLexer } from '../grammar/typescript/generated/PlSqlLexer.ts';
 import { PlSqlParser, Unary_expression_coreContext } from '../grammar/typescript/generated/PlSqlParser.ts';
 import {
-	DEFAULT_GENERATED_PARSER_OPTIMIZATIONS,
-	GENERATED_PARSER_OPTIMIZATIONS,
 	optimizeBulkCollectAlias,
 	optimizeCollectionMethodCall,
 	optimizeDeclareSpecs,
@@ -13,7 +11,6 @@ import {
 	optimizeGeneralElementPart,
 	optimizeGeneralElementPartPrediction,
 	optimizeGeneratedParser,
-	optimizeJoinAlias,
 	optimizeRoutineName,
 	optimizeUnaryExpressionCore,
 } from '../src/generatedParserOptimization.ts';
@@ -297,35 +294,6 @@ describe('optimizeDeclareSpecs', () => {
 	});
 });
 
-describe('optimizeJoinAlias', () => {
-	it('remains reproducible without being enabled for the patched grammar', () => {
-		expect(DEFAULT_GENERATED_PARSER_OPTIMIZATIONS).not.toContain('joinAlias');
-		expect(GENERATED_PARSER_OPTIMIZATIONS).toContain('joinAlias');
-	});
-
-	it('defers the table alias decision to a bare JOIN', () => {
-		const optimized = optimizeJoinAlias(tableRefAuxSource());
-
-		expect(optimized).toContain('this.tokenStream.LA(1) === PlSqlParser.JOIN ? 2');
-		expect(optimized).toContain('this.isNotStartOfJoin()');
-		expect(optimized).toContain('this.table_alias();');
-	});
-
-	it('rejects an unexpected generated parser shape', () => {
-		expect(() => optimizeJoinAlias('')).toThrow(/did not match/u);
-	});
-
-	it('accepts a join without an alias on the first table', () => {
-		const tokens = new CommonTokenStream(new PlSqlLexer(CharStream.fromString(joinFixture())));
-		const parser = new PlSqlParser(tokens);
-		parser.removeErrorListeners();
-		parser.interpreter.predictionMode = 0;
-		parser.sql_script();
-
-		expect(parser.numberOfSyntaxErrors).toBe(0);
-	});
-});
-
 describe('optimizeGeneratedParser', () => {
 	it('applies only the selected optimizations', () => {
 		const source = `${routineNameSource()}${generalElementSource()}${generalElementPartSource()}`;
@@ -388,23 +356,6 @@ const declareSpecsSource = (): string => `    public seq_of_declare_specs(): Seq
                 }
     }`;
 
-const tableRefAuxSource = (): string => `    public table_ref_aux(): Table_ref_auxContext {
-            this.state = 17394;
-            this.errorHandler.sync(this);
-            switch (this.interpreter.adaptivePredict(this.tokenStream, 2390, this.context) ) {
-            case 1:
-                {
-                this.state = 17392;
-                if (!(this.isNotStartOfJoin())) {
-                    throw this.createFailedPredicateException("this.isNotStartOfJoin()");
-                }
-                this.state = 17393;
-                this.table_alias();
-                }
-                break;
-            }
-    }`;
-
 const declareSpecsFixture = (): string => `create or replace package body edge_declare_specs as
 	function run(p_value in number) return boolean
 	is
@@ -427,18 +378,6 @@ const declareSpecsFixture = (): string => `create or replace package body edge_d
 		when others then return null;
 	end run;
 end edge_declare_specs;
-/`;
-
-const joinFixture = (): string => `create or replace package body edge_join_alias as
-	procedure run is
-	begin
-		select customer.name
-		from   customer
-		       join address
-		            on address.customer_id = customer.id
-		where  customer.active = 1;
-	end run;
-end edge_join_alias;
 /`;
 
 const routineNameSource = (): string => `    public routine_name(): Routine_nameContext {
