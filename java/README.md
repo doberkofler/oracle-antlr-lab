@@ -7,7 +7,8 @@ docker build -f java/Dockerfile -t oracle-antlr-lab-java:0.1.0 .
 ```
 
 The build uses the pinned upstream grammar in `grammar/upstream/` and the
-upstream Java base classes. It does not apply the TypeScript target adaptations.
+upstream Java base classes and preprocessor. It does not apply the TypeScript
+target adaptations.
 
 The adapter starts one container per cold or warm stage. Its pass mode accepts
 all selected files in one JVM and constructs a parser per file, so it is a

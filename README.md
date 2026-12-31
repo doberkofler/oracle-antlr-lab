@@ -38,8 +38,9 @@ pnpm benchmark:quick
 ```
 
 `pnpm grammar:download` fetches the pinned `antlr/grammars-v4` commit, verifies
-every upstream digest, and adds the TypeScript target imports. The upstream
-identity and adapted digests are written to `grammar/pin.json`.
+every upstream digest, writes both target base classes and the preprocessor,
+and adds the TypeScript target imports. The upstream identity and adapted
+digests are written to `grammar/pin.json`.
 
 `pnpm benchmark:quick` runs 15 files from the public synthetic corpus with one
 cold repetition. Full defaults use three cold repetitions, one warmup, and five
@@ -249,3 +250,15 @@ pnpm test
 
 Generated parsers are reproducible. Regenerate them after advancing the pinned
 grammar; never edit generated output.
+
+## Releases
+
+Releases run from a clean `main` branch with an authenticated GitHub CLI:
+
+```bash
+pnpm release 0.1.0
+```
+
+The release command updates `package.json` when needed, runs `pnpm verify`,
+creates and pushes the annotated `v<version>` tag, and publishes a GitHub release
+with generated notes.

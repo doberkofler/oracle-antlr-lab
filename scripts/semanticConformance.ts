@@ -381,7 +381,7 @@ function prepareState(state: PreparedState): void {
 		throw new Error(`Generated parser state ${state.key} failed:\n${result.stderr}`);
 	}
 
-	for (const base of ['plSqlLexerBase.ts', 'plSqlParserBase.ts']) {
+	for (const base of ['plSqlLexerBase.ts', 'plSqlParserBase.ts', 'plSqlPreprocessor.ts']) {
 		cpSync(path.join(root, 'grammar', 'typescript', base), path.join(stateDirectory, base));
 	}
 }

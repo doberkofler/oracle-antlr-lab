@@ -126,4 +126,15 @@ end;`;
 	it.each(modes)('accepts explicit NULL in a record type in %s mode', (mode) => {
 		expect(parse('create or replace package p as type r is record (a date null); end p;', mode).errors).toBe(0);
 	});
+
+	it.each([
+		'ALTER TABLE IF EXISTS employees ADD commission NUMBER(5,2);',
+		'CREATE TABLE documents (id NUMBER, embedding VECTOR(3));',
+		'DECLARE ids sys.odcinumberlist := sys.odcinumberlist(1); BEGIN DBMS_OUTPUT.PUT_LINE(SQL%BULK_EXCEPTIONS.COUNT()); END; /',
+		'SELECT o.order_id FROM oe.orders o JOIN TO ONE oe.shipments s ON s.order_id = o.order_id;',
+	] as const)('accepts newly pinned upstream syntax in SLL and LL mode: %s', (source) => {
+		for (const mode of modes) {
+			expect(parse(source, mode).errors).toBe(0);
+		}
+	});
 });

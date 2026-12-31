@@ -508,13 +508,6 @@ const unaryExpressionCoreSource = (): string => `    public unary_expression_cor
                 this.implicit_cursor_expression();
                 }
                 break;
-            case 6:
-                this.enterOuterAlt(localContext, 6);
-                {
-                this.state = 18639;
-                this.selection_directive_expression();
-                }
-                break;
             }
         }
     }`;

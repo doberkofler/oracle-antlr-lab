@@ -458,10 +458,6 @@ const UNARY_EXPRESSION_CORE_HELPER = `    private static unaryExpressionCoreAtom
             return this.interpreter.adaptivePredict(this.tokenStream, decision, this.context);
         }
 
-        if (first === PlSqlParser.DOLLAR_IF) {
-            return 6;
-        }
-
         if (first === PlSqlParser.SQL
             && (second === PlSqlParser.PERCENT_BULK_ROWCOUNT || second === PlSqlParser.PERCENT_BULK_EXCEPTIONS)
         ) {
@@ -482,8 +478,8 @@ const UNARY_EXPRESSION_CORE_HELPER = `    private static unaryExpressionCoreAtom
 /**
  * Replaces `unary_expression_core` prediction with first-token selection.
  *
- * `case_expression`, `quantified_expression`, `implicit_cursor_expression`, and
- * `selection_directive_expression` start with tokens that cannot begin
+ * `case_expression`, `quantified_expression`, and
+ * `implicit_cursor_expression` start with tokens that cannot begin
  * `standard_function`. When the second token is neither `LEFT_PAREN` nor a
  * cursor attribute, no `standard_function` alternative can match, so `atom` is
  * the only remaining alternative and adaptive prediction is redundant.

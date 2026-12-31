@@ -139,8 +139,8 @@ export const typeScriptAdapter: ParserAdapter = {
 		name: 'typescript',
 		language: 'TypeScript',
 		grammar: 'pinned official grammars-v4 with TypeScript target imports',
-		runtime: 'antlr4ng@3.0.16',
-		generator: 'antlr-ng@1.0.10',
+		runtime: 'antlr4ng@3.1.0',
+		generator: 'antlr-ng@1.0.11',
 		extra: {
 			metric: 'lexer + SLL-first parse with LL fallback',
 			process: 'fresh Node.js process per stage; process startup and generated-module initialization are not timed',

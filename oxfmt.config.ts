@@ -9,6 +9,7 @@ export default {
 		'grammar/typescript/generated/**',
 		'grammar/typescript/plSqlLexerBase.ts',
 		'grammar/typescript/plSqlParserBase.ts',
+		'grammar/typescript/plSqlPreprocessor.ts',
 		'grammar/upstream/**',
 		'grammar/adapted/**',
 		'.work/**',

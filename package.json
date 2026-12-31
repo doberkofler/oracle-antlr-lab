@@ -26,7 +26,8 @@
 		"format": "oxfmt --write",
 		"format:check": "oxfmt --check",
 		"test": "vitest run",
-		"verify": "pnpm grammar:generate && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
+		"verify": "pnpm grammar:generate && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
+		"release": "node scripts/release.ts"
 	},
 	"dependencies": {
 		"antlr4ng": "3.1.0"

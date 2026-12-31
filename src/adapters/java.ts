@@ -16,6 +16,7 @@ const imageInputs = [
 	'java/src/Main.java',
 	'java/src/PlSqlLexerBase.java',
 	'java/src/PlSqlParserBase.java',
+	'java/src/PlSqlPreprocessor.java',
 ];
 const imageDigest = createHash('sha256');
 

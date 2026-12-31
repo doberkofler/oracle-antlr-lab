@@ -30,29 +30,21 @@ options {
 
 // Insert here @header for C++ parser.
 
+// SQL*Plus commands and conditional compilation ($IF) are not part of this grammar:
+// PlSqlLexerBase removes them, see PlSqlPreprocessor.
 sql_script
-    : (sql_plus_command SEMICOLON?)* (
-        script_unit (terminator script_unit)* terminator?
-    )? EOF
+    : (script_unit (terminator script_unit)* terminator?)? EOF
     ;
 
-// Actions set a flag for the `terminator` predicate: bare '/' is accepted only
-// after a SQL unit; a PL/SQL unit requires a preceding SEMICOLON.
 script_unit
-    : plsql_unit {this.setLastUnitPlsql();}
-    | sql_unit {this.setLastUnitSql();}
-    | sql_plus_command {this.setLastUnitSql();}
+    : plsql_unit
+    | sql_unit
     ;
 
-// Separator between units (and optional terminator after the last one).
-// SEMICOLON is always valid; bare '/' only after a SQL unit — the predicate
-// rejects '/' after a PL/SQL block, yielding useful diagnostic.
-// isSolidusSeparator() checks that '/' is on its own line (SQL*Plus separator
-// vs division operator).
+// PlSqlPreprocessor reports a '/' that is not alone on its line or lacks a ';' before it.
 terminator
-    : SEMICOLON
-    | SEMICOLON {this.isSolidusSeparator()}? SOLIDUS
-    | {this.isLastUnitSql() && this.isSolidusSeparator()}? SOLIDUS
+    : SEMICOLON SOLIDUS?
+    | SOLIDUS
     ;
 
 plsql_unit
@@ -108,6 +100,7 @@ sql_unit
     | alter_view
     | call_statement
     | create_analytic_view
+    | create_assertion
     | create_attribute_dimension
     | create_audit_policy
     | create_cluster
@@ -424,7 +417,7 @@ scrub_clause
 quotagroup_clauses
     : ADD QUOTAGROUP id_expression (SET property_name '=' property_value)?
     | MODIFY QUOTAGROUP id_expression SET property_name '=' property_value
-    | MOVE QUOTAGROUP id_expression TO id_expression
+    | MOVE FILEGROUP id_expression TO id_expression
     | DROP QUOTAGROUP id_expression
     ;
 
@@ -733,7 +726,6 @@ package_obj_body
     | type_declaration
     | procedure_body
     | function_body
-    | selection_directive
     ;
 
 // https://docs.oracle.com/en/database/oracle/oracle-database/21/sqlrf/alter-pmem-filestore.html
@@ -1262,6 +1254,32 @@ create_analytic_view
         fact_columns_clause? qry_transform_clause?
     ;
 
+// https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/create-assertion.html
+create_assertion
+    : CREATE ASSERTION (IF NOT EXISTS)? (schema_name '.')? id_expression CHECK '(' (
+        existential_expression
+        | universal_expression
+    ) ')' assertions_constraint_state?
+    ;
+
+existential_expression
+    : NOT? EXISTS '(' subquery ')'
+    ;
+
+universal_expression
+    : ALL '(' subquery ')' table_alias SATISFY '(' (existential_expression | condition) ')'
+    ;
+
+assertions_constraint_state
+    : (
+        NOT? DEFERRABLE (INITIALLY (DEFERRED | IMMEDIATE))?
+        | INITIALLY (DEFERRED | IMMEDIATE) (NOT? DEFERRABLE)?
+    ) ((ENABLE | DISABLE) (VALIDATE | NOVALIDATE)? | VALIDATE | NOVALIDATE)?
+    | (ENABLE | DISABLE) (VALIDATE | NOVALIDATE)?
+    | VALIDATE
+    | NOVALIDATE
+    ;
+
 classification_clause
     // : (CAPTION c=quoted_string)? (DESCRIPTION d=quoted_string)? classification_item*
     // to handle - 'rule contains a closure with at least one alternative that can match an empty string'
@@ -1644,9 +1662,9 @@ table_index_clause
     ;
 
 bitmap_join_index_clause
-    : tableview_name '(' (tableview_name | table_alias)? column_name (ASC | DESC)? (
-        ',' (tableview_name | table_alias)? column_name (ASC | DESC)?
-    )* ')' FROM tableview_name table_alias (',' tableview_name table_alias)* where_clause local_partitioned_index? index_attributes?
+    : tableview_name '(' column_name (ASC | DESC)? (',' column_name (ASC | DESC)?)* ')' FROM tableview_name table_alias? (
+        ',' tableview_name table_alias?
+    )* where_clause local_partitioned_index? index_attributes?
     ;
 
 index_expr
@@ -1655,10 +1673,8 @@ index_expr
     ;
 
 index_properties
-    : (
-        (global_partitioned_index | local_partitioned_index | index_attributes)+
-        | INDEXTYPE IS (domain_index_clause | xmlindex_clause)
-    )?
+    : (global_partitioned_index | local_partitioned_index | index_attributes)+
+    | INDEXTYPE IS (domain_index_clause | xmlindex_clause)
     ;
 
 domain_index_clause
@@ -1812,6 +1828,7 @@ rebuild_clause
         | ONLINE
         | physical_attributes_clause
         | key_compression
+        | COMPRESS (ADVANCED low_high?)? // not in key_compression, where a bare COMPRESS would also match table_compression
         | logging_clause
     )*
     ;
@@ -2794,9 +2811,9 @@ view_alias_constraint
 
 object_view_clause
     : OF (schema_name '.')? tn = id_expression (
-        WITH OBJECT (IDENTIFIER | ID) (DEFAULT | '(' REGULAR_ID (',' REGULAR_ID)* ')')
+        WITH OBJECT (IDENTIFIER | ID) (DEFAULT | '(' (REGULAR_ID | VECTOR) (',' (REGULAR_ID | VECTOR))* ')')
         | UNDER (schema_name '.')? sv = id_expression
-    ) ('(' (','? (out_of_line_constraint | REGULAR_ID inline_constraint))+ ')')*
+    ) ('(' (','? (out_of_line_constraint | (REGULAR_ID | VECTOR) inline_constraint))+ ')')*
     ;
 
 inline_constraint
@@ -2842,6 +2859,8 @@ constraint_state
         | (ENABLE | DISABLE)
         | (VALIDATE | NOVALIDATE)
         | using_index_clause
+        | exceptions_clause
+        | (DISABLE | VALIDATE | NOVALIDATE) (KEEP | DROP) INDEX
     )+
     ;
 
@@ -3477,7 +3496,8 @@ xmltype_storage
     ;
 
 xmlschema_spec
-    : ((XMLSCHEMA DELIMITED_ID)? ELEMENT id_expression)? (allow_or_disallow (NONSCHEMA | ANYSCHEMA))*
+    : (XMLSCHEMA DELIMITED_ID)? ELEMENT id_expression (allow_or_disallow (NONSCHEMA | ANYSCHEMA))*
+    | (allow_or_disallow (NONSCHEMA | ANYSCHEMA))+
     ;
 
 object_table
@@ -3775,6 +3795,7 @@ list_partition_desc
     )?
     ;
 
+// Only the ALTER TABLE diagram shows the empty list, which removes the template; in CREATE TABLE it means no template.
 subpartition_template
     : SUBPARTITION TEMPLATE (
         (
@@ -3782,7 +3803,7 @@ subpartition_template
                 range_subpartition_desc (',' range_subpartition_desc)*
                 | list_subpartition_desc (',' list_subpartition_desc)*
                 | individual_hash_subparts (',' individual_hash_subparts)*
-            ) ')'
+            )? ')'
             | hash_subpartition_quantity
         )
     )
@@ -4323,8 +4344,24 @@ upgrade_table_clause
     : UPGRADE (NOT? INCLUDING DATA) column_properties
     ;
 
+// Any order, each option at most once: the database refuses a repeated option
 truncate_table
-    : TRUNCATE TABLE tableview_name ((PRESERVE | PURGE) (MATERIALIZED VIEW LOG)?)? ((DROP ALL? | REUSE) STORAGE)? CASCADE?
+    : TRUNCATE TABLE tableview_name (
+        (PRESERVE | PURGE) ((MATERIALIZED VIEW | SNAPSHOT) LOG)? (
+            (DROP ALL? | REUSE) STORAGE CASCADE?
+            | CASCADE ((DROP ALL? | REUSE) STORAGE)?
+        )?
+        | (DROP ALL? | REUSE) STORAGE (
+            (PRESERVE | PURGE) ((MATERIALIZED VIEW | SNAPSHOT) LOG)? CASCADE?
+            | CASCADE ((PRESERVE | PURGE) ((MATERIALIZED VIEW | SNAPSHOT) LOG)?)?
+        )?
+        | CASCADE (
+            (PRESERVE | PURGE) ((MATERIALIZED VIEW | SNAPSHOT) LOG)? ((DROP ALL? | REUSE) STORAGE)?
+            | (DROP ALL? | REUSE) STORAGE (
+                (PRESERVE | PURGE) ((MATERIALIZED VIEW | SNAPSHOT) LOG)?
+            )?
+        )?
+    )?
     ;
 
 drop_table
@@ -5048,7 +5085,7 @@ role_identified_clause
     ;
 
 alter_table
-    : ALTER TABLE tableview_name (
+    : ALTER TABLE (IF EXISTS)? tableview_name (
         memoptimize_read_write_clause+ alter_table_body?
         | alter_table_body
     )
@@ -5092,22 +5129,24 @@ alter_table_partitioning
     : add_table_partition
     | drop_table_partition
     | merge_table_partition
+    | set_subpartition_template
     | modify_table_partition
     | split_table_partition
     | truncate_table_partition
     | exchange_table_partition
     | coalesce_table_partition
     | alter_interval_partition
+    | modify_table_default_attrs
     | move_table_partition
     | rename_table_partition
     ;
 
 add_table_partition
     : ADD (
-        range_partition_desc
-        | list_partition_desc
+        range_partition_desc update_index_clauses? (',' range_partition_desc update_index_clauses?)*
+        | list_partition_desc update_index_clauses? (',' list_partition_desc update_index_clauses?)*
         | PARTITION partition_name? (TABLESPACE tablespace)? key_compression? UNUSABLE?
-    )
+    ) parallel_clause?
     ;
 
 drop_table_partition
@@ -5118,22 +5157,84 @@ drop_table_partition
 
 merge_table_partition
     : MERGE PARTITION partition_name AND partition_name INTO PARTITION partition_name
+    | MERGE PARTITIONS partition_or_key_value (
+        (',' partition_or_key_value)+
+        | TO partition_or_key_value
+    ) (INTO PARTITION partition_name? table_partition_description)? (
+        filter_condition
+        | update_index_clauses
+        | parallel_clause
+        | allow_or_disallow CLUSTERING
+        | ONLINE
+    )*
+    | MERGE SUBPARTITIONS subpartition_or_key_value (
+        (',' subpartition_or_key_value)+
+        | TO subpartition_or_key_value
+    ) (INTO SUBPARTITION subpartition_name? partitioning_storage_clause?)? (
+        filter_condition
+        | update_index_clauses
+        | parallel_clause
+        | allow_or_disallow CLUSTERING
+        | ONLINE
+    )*
+    ;
+
+partition_or_key_value
+    : partition_name
+    | FOR '(' partition_key_value (',' partition_key_value)* ')'
+    ;
+
+subpartition_or_key_value
+    : subpartition_name
+    | FOR '(' subpartition_key_value (',' subpartition_key_value)* ')'
     ;
 
 modify_table_partition
-    : MODIFY (PARTITION | SUBPARTITION) partition_name ((ADD | DROP) list_values_clause)? (
-        ADD range_subpartition_desc
+    : MODIFY (PARTITION | SUBPARTITION) (
+        partition_name
+        | FOR '(' partition_key_value (',' partition_key_value)* ')'
+    ) ((ADD | DROP) list_values_clause)? (
+        ADD (
+            range_subpartition_desc (',' range_subpartition_desc)*
+            | list_subpartition_desc (',' list_subpartition_desc)*
+            | individual_hash_subparts
+        ) (update_index_clauses | parallel_clause | allow_or_disallow CLUSTERING)*
+        | COALESCE SUBPARTITION update_index_clauses? (
+            parallel_clause (allow_or_disallow CLUSTERING)?
+            | allow_or_disallow CLUSTERING parallel_clause?
+        )?
     )? (REBUILD? UNUSABLE LOCAL INDEXES)? shrink_clause?
     ;
 
 split_table_partition
-    : SPLIT partition_extended_names (
-        AT '(' literal (',' literal)* ')' INTO '(' range_partition_desc (',' range_partition_desc)* ')'
-        | INTO '(' (
-            range_partition_desc (',' range_partition_desc)*
-            | list_partition_desc (',' list_partition_desc)*
-        ) ')'
-    ) (update_global_index_clause | update_index_clauses | ONLINE)?
+    : SPLIT (
+        partition_extended_names (
+            AT '(' literal (',' literal)* ')' (
+                INTO '(' range_partition_desc (',' range_partition_desc)* ')'
+            )?
+            | list_values_clause (INTO '(' list_partition_desc (',' list_partition_desc)* ')')?
+            | INTO '(' (
+                range_partition_desc (',' range_partition_desc)*
+                | list_partition_desc (',' list_partition_desc)*
+            ) ')'
+        )
+        | subpartition_extended_names (
+            (AT '(' literal (',' literal)* ')' | list_values_clause) (
+                INTO '(' individual_hash_subparts (',' individual_hash_subparts)* ')'
+            )?
+            | INTO '(' (
+                range_subpartition_desc (',' range_subpartition_desc)*
+                | list_subpartition_desc (',' list_subpartition_desc)*
+            ) ',' individual_hash_subparts ')'
+        )
+    ) (
+        update_global_index_clause
+        | update_index_clauses
+        | filter_condition
+        | parallel_clause
+        | allow_or_disallow CLUSTERING
+        | ONLINE
+    )*
     ;
 
 truncate_table_partition
@@ -5142,18 +5243,50 @@ truncate_table_partition
     )? CASCADE? (update_index_clauses parallel_clause?)?
     ;
 
+// The syntax diagram puts CASCADE last, but Oracle rejects CASCADE after the index clause (ORA-14126).
 exchange_table_partition
-    : EXCHANGE PARTITION partition_name WITH TABLE tableview_name ((INCLUDING | EXCLUDING) INDEXES)? (
-        (WITH | WITHOUT) VALIDATION
+    : EXCHANGE (
+        PARTITION (partition_name | FOR '(' partition_key_value (',' partition_key_value)* ')')
+        | SUBPARTITION (
+            subpartition_name
+            | FOR '(' subpartition_key_value (',' subpartition_key_value)* ')'
+        )
+    ) WITH TABLE tableview_name ((INCLUDING | EXCLUDING) INDEXES)? ((WITH | WITHOUT) VALIDATION)? exceptions_clause? CASCADE? (
+        update_index_clauses parallel_clause?
     )?
     ;
 
 coalesce_table_partition
-    : COALESCE PARTITION parallel_clause? (allow_or_disallow CLUSTERING)?
+    : COALESCE PARTITION update_index_clauses? (
+        parallel_clause (allow_or_disallow CLUSTERING)?
+        | allow_or_disallow CLUSTERING parallel_clause?
+    )?
     ;
 
 alter_interval_partition
     : SET INTERVAL '(' (constant | expression)? ')'
+    ;
+
+modify_table_default_attrs
+    : MODIFY DEFAULT ATTRIBUTES (
+        FOR PARTITION (partition_name | FOR '(' partition_key_value (',' partition_key_value)* ')')
+    )? (
+        TABLESPACE tablespace
+        | PCTFREE UNSIGNED_INTEGER
+        | PCTUSED UNSIGNED_INTEGER
+        | INITRANS UNSIGNED_INTEGER
+        | MAXTRANS UNSIGNED_INTEGER
+        | storage_clause
+        | logging_clause
+        | table_compression
+        | deferred_segment_creation
+        | read_only_clause
+        | indexing_clause
+        | inmemory_table_clause
+        | PCTTHRESHOLD UNSIGNED_INTEGER
+        | LOB '(' lob_item ')' '(' lob_storage_parameters+ ')'
+        | DEFAULT DIRECTORY directory_name
+    )+
     ;
 
 move_table_partition
@@ -5161,11 +5294,13 @@ move_table_partition
         partition_extended_names (MAPPING TABLE)? table_partition_description
         | subpartition_extended_names indexing_clause? partitioning_storage_clause?
     ) (
-        filter_condition
-        | update_index_clauses
-        | parallel_clause
-        | allow_or_disallow CLUSTERING
-        | ONLINE
+        (
+            filter_condition
+            | update_index_clauses
+            | parallel_clause
+            | allow_or_disallow CLUSTERING
+            | ONLINE
+        ) segment_attributes_clause?
     )*
     ;
 
@@ -5175,6 +5310,10 @@ filter_condition
 
 rename_table_partition
     : RENAME (partition_extended_names | subpartition_extended_names) TO partition_name
+    ;
+
+set_subpartition_template
+    : SET subpartition_template
     ;
 
 partition_extended_names
@@ -5276,7 +5415,7 @@ enable_disable_clause
     ;
 
 using_index_clause
-    : USING INDEX (index_name | '(' create_index ')' | index_properties)
+    : USING INDEX (index_name | '(' create_index ')' | index_properties)?
     ;
 
 index_attributes
@@ -5286,6 +5425,7 @@ index_attributes
         | ONLINE
         | TABLESPACE (tablespace | DEFAULT)
         | key_compression
+        | COMPRESS (ADVANCED low_high?)? // not in key_compression, where a bare COMPRESS would also match table_compression
         | sort_or_nosort
         | REVERSE
         | visible_or_invisible
@@ -5303,10 +5443,24 @@ exceptions_clause
     ;
 
 move_table_clause
-    : MOVE ONLINE? segment_attributes_clause? table_compression? index_org_table_clause? (
-        lob_storage_clause
-        | varray_col_properties
-    )* parallel_clause?
+    : MOVE segment_attributes_clause? index_org_table_clause? (
+        (
+            filter_condition
+            | ONLINE
+            | lob_storage_clause
+            | varray_col_properties
+            | parallel_clause
+            | allow_or_disallow CLUSTERING
+            | UPDATE (
+                GLOBAL INDEXES
+                | INDEXES ('(' move_table_index_clause (',' move_table_index_clause)* ')')?
+            )
+        ) segment_attributes_clause? index_org_table_clause?
+    )*
+    ;
+
+move_table_index_clause
+    : index_name (TABLESPACE tablespace)? ('(' update_index_partition ')')?
     ;
 
 modify_to_partitioned
@@ -5367,19 +5521,20 @@ drop_column_clause
     : SET UNUSED (COLUMN column_name | ('(' column_name (',' column_name)* ')')) (
         CASCADE CONSTRAINTS
         | INVALIDATE
-    )*
+    )* ONLINE?
     | DROP (COLUMN column_name | '(' column_name (',' column_name)* ')') (
         CASCADE CONSTRAINTS
         | INVALIDATE
-    )* (CHECKPOINT UNSIGNED_INTEGER)?
-    | DROP (UNUSED COLUMNS | COLUMNS CONTINUE) (CHECKPOINT UNSIGNED_INTEGER)
+    )* (CHECKPOINT UNSIGNED_INTEGER?)?
+    | DROP (UNUSED COLUMNS | COLUMNS CONTINUE) (CHECKPOINT UNSIGNED_INTEGER?)?
     ;
 
 modify_column_clauses
     : MODIFY (
-        '(' modify_col_properties (',' modify_col_properties)* ')'
+        '(' (modify_col_properties | modify_virtcol_properties) (',' (modify_col_properties | modify_virtcol_properties))* ')'
         | '(' modify_col_visibility (',' modify_col_visibility)* ')'
         | modify_col_properties
+        | modify_virtcol_properties
         | modify_col_visibility
         | modify_col_substitutable
     )
@@ -5387,11 +5542,16 @@ modify_column_clauses
 
 modify_col_properties
     : column_name datatype? (
-        DEFAULT (ON NULL_)? expression
+        DEFAULT (ON NULL_ (FOR INSERT (ONLY | AND UPDATE))?)? expression
         | identity_clause
         | DROP IDENTITY
     )? (ENCRYPT encryption_spec | DECRYPT)? inline_constraint* lob_storage_clause? annotations_clause?
     //TODO alter_xmlschema_clause
+    ;
+
+modify_virtcol_properties
+    : column_name datatype? (COLLATE column_collation_name)? (GENERATED ALWAYS)? AS '(' expression ')' VIRTUAL? evaluation_edition_clause?
+        unusable_editions_clause?
     ;
 
 modify_col_visibility
@@ -5404,8 +5564,8 @@ modify_col_substitutable
 
 add_column_clause
     : ADD (
-        '(' (column_definition | virtual_column_definition) (
-            ',' (column_definition | virtual_column_definition)
+        '(' (out_of_line_constraint | column_definition | virtual_column_definition) (
+            ',' (out_of_line_constraint | column_definition | virtual_column_definition)
         )* ')'
         | ( column_definition | virtual_column_definition)
     ) column_properties?
@@ -5508,7 +5668,7 @@ lob_retention_clause
     ;
 
 encryption_spec
-    : (USING CHAR_STRING)? (IDENTIFIED BY REGULAR_ID)? CHAR_STRING? (NO? SALT)?
+    : (USING CHAR_STRING)? (IDENTIFIED BY (REGULAR_ID | VECTOR))? CHAR_STRING? (NO? SALT)?
     ;
 
 tablespace
@@ -5560,7 +5720,7 @@ column_definition
     : column_name ((datatype | type_name) (COLLATE column_collation_name)?)? SORT? (
         VISIBLE
         | INVISIBLE
-    )? (DEFAULT (ON NULL_)? expression | identity_clause)? (ENCRYPT encryption_spec)? (
+    )? (DEFAULT (ON NULL_ (FOR INSERT (ONLY | AND UPDATE))?)? expression | identity_clause)? (ENCRYPT encryption_spec)? (
         inline_constraint+
         | inline_ref_constraint
     )? annotations_clause?
@@ -5571,7 +5731,7 @@ column_collation_name
     ;
 
 identity_clause
-    : GENERATED (ALWAYS | BY DEFAULT (ON NULL_)?)? AS IDENTITY identity_options_parentheses?
+    : GENERATED (ALWAYS | BY DEFAULT (ON NULL_ (FOR INSERT (ONLY | AND UPDATE))?)?)? AS IDENTITY identity_options_parentheses?
     ;
 
 //https://docs.oracle.com/en/database/oracle/oracle-database/21/sqlrf/CREATE-TABLE.html#GUID-F9CE0CC3-13AE-4744-A43C-EAC7A71AAAB6
@@ -5616,7 +5776,7 @@ virtual_column_expression
     ;
 
 autogenerated_sequence_definition
-    : GENERATED (ALWAYS | BY DEFAULT (ON NULL_)?)? AS IDENTITY (
+    : GENERATED (ALWAYS | BY DEFAULT (ON NULL_ (FOR INSERT (ONLY | AND UPDATE))?)?)? AS IDENTITY (
         '(' (sequence_start_clause | sequence_spec)* ')'
     )?
     ;
@@ -5666,7 +5826,7 @@ constraint_clauses
         CONSTRAINT constraint_name
         | PRIMARY KEY
         | UNIQUE '(' column_name (',' column_name)* ')'
-    ) constraint_state CASCADE?
+    ) constraint_state (CASCADE ((KEEP | DROP) INDEX)?)?
     | RENAME CONSTRAINT old_constraint_name TO new_constraint_name
     | drop_constraint_clause+
     ;
@@ -5684,7 +5844,7 @@ drop_constraint_clause
         PRIMARY KEY
         | UNIQUE '(' column_name (',' column_name)* ')'
         | CONSTRAINT constraint_name
-    ) CASCADE? ((KEY | DROP) INDEX)? ONLINE?
+    ) CASCADE? ((KEEP | DROP) INDEX)? ONLINE?
     ;
 
 check_constraint
@@ -5781,7 +5941,6 @@ declare_spec
     | type_declaration
     | procedure_body
     | function_body
-    | selection_directive
     ;
 
 // incorporates constant_declaration
@@ -5857,7 +6016,7 @@ varray_type_def
 // Statements
 
 seq_of_statements
-    : (pragma_declaration* statement (';' | EOF) | label_declaration | selection_directive)+
+    : (pragma_declaration* statement (';' | EOF) | label_declaration)+
     ;
 
 label_declaration
@@ -5966,26 +6125,6 @@ call_statement
 
 pipe_row_statement
     : PIPE ROW '(' expression ')'
-    ;
-
-selection_directive
-    : DOLLAR_IF condition DOLLAR_THEN selection_directive_body? (
-        DOLLAR_ELSIF condition DOLLAR_THEN selection_directive_body?
-    )* (DOLLAR_ELSE selection_directive_body?)? DOLLAR_END
-    ;
-
-error_directive
-    : DOLLAR_ERROR concatenation DOLLAR_END
-    ;
-
-selection_directive_body
-    : (
-        pragma_declaration? statement ';'
-        | variable_declaration
-        | error_directive
-        | function_body
-        | procedure_body
-    )+
     ;
 
 body
@@ -6267,7 +6406,7 @@ from_clause
 
 select_list_elements
     : tableview_name '.' ASTERISK
-    | expression column_alias?
+    | expression ({this.isNotBulkCollect()}? column_alias)?
     ;
 
 table_ref_list
@@ -6298,7 +6437,39 @@ join_clause
         join_on_part
         | join_using_part
     )*
+    | join_to_one_clause
+    | join_to_one_table_clause
     | (CROSS | OUTER) APPLY table_ref_aux
+    ;
+
+join_to_one_clause
+    : JOIN TO ONE '(' jto_join_list ')'
+    ;
+
+join_to_one_table_clause
+    : JOIN TO ONE jto_table_with_optional_on_clause
+    ;
+
+jto_join_list
+    : jto_join_spec? jto_table_with_optional_on_clause (jto_list_delimiter jto_table_with_optional_on_clause)*
+    ;
+
+jto_join_spec
+    : LEFT? OUTER JOIN
+    | INNER JOIN
+    ;
+
+jto_table_with_optional_on_clause
+    : jto_table_expression (ON condition)?
+    ;
+
+jto_list_delimiter
+    : ','
+    | jto_join_spec
+    ;
+
+jto_table_expression
+    : tableview_name flashback_query_clause* table_alias?
     ;
 
 join_on_part
@@ -6800,21 +6971,13 @@ unary_expression_core
     | standard_function
     | {this.IsNotNumericFunction()}? atom
     | implicit_cursor_expression
-    | selection_directive_expression
-    ;
-
-// https://docs.oracle.com/en/database/oracle/oracle-database/26/lnpls/conditional-compilation1.html
-selection_directive_expression
-    : DOLLAR_IF condition DOLLAR_THEN expression (
-        DOLLAR_ELSIF condition DOLLAR_THEN expression
-    )* (DOLLAR_ELSE expression)? DOLLAR_END
     ;
 
 // https://docs.oracle.com/en/database/oracle/oracle-database/21/lnpls/plsql-optimization-and-tuning.html#GUID-DAF46F06-EF3F-4B1A-A518-5238B80C69FA
 implicit_cursor_expression
     : SQL (
         PERCENT_BULK_ROWCOUNT '(' index = expression ')'
-        | PERCENT_BULK_EXCEPTIONS ('.' COUNT | '(' expression ')' '.' (ERROR_INDEX | ERROR_CODE))
+        | PERCENT_BULK_EXCEPTIONS ('.' COUNT ('(' ')')? | '(' expression ')' '.' (ERROR_INDEX | ERROR_CODE))
     )
     ;
 
@@ -7054,6 +7217,7 @@ literal
     | numeric
     | numeric_negative
     | MAXVALUE
+    | DATE quoted_string
     ;
 
 numeric_function_wrapper
@@ -7296,59 +7460,6 @@ annotations_list
 
 annotation
     : identifier CHAR_STRING?
-    ;
-
-// SqlPlus
-
-sql_plus_command
-    : EXIT
-    | PROMPT_MESSAGE
-    | SHOW (ERR | ERRORS)
-    | whenever_command
-    | timing_command
-    | start_command
-    | set_command
-    | clear_command
-    | execute_command
-    ;
-
-// SQL*Plus EXEC[UTE] executes a single PL/SQL statement. The command word must
-// start a line so that `EXEC` used as an identifier and PL/SQL `EXECUTE
-// IMMEDIATE` keep their normal meaning.
-execute_command
-    : {this.isLineStart()}? (EXEC | EXECUTE) statement
-    ;
-
-start_command
-    : (START | AT_SIGN AT_SIGN?) sql_plus_filepath
-    ;
-
-sql_plus_filepath
-    : (id_expression COLON)? (SOLIDUS | RSOLIDUS)? (
-        id_expression (SOLIDUS | RSOLIDUS)
-    )* id_expression PERIOD (SQL | FILE_EXT)
-    ;
-
-whenever_command
-    : WHENEVER (SQLERROR | OSERROR) (
-        EXIT (SUCCESS | FAILURE | WARNING | variable_name | numeric) (COMMIT | ROLLBACK)?
-        | CONTINUE (COMMIT | ROLLBACK | NONE)?
-    )
-    ;
-
-set_command
-    : SET (
-        (regular_id (ON | OFF))+
-        | (regular_id (CHAR_STRING | ON | OFF | /*EXACT_NUM_LIT*/ numeric | regular_id))
-     )
-    ;
-
-timing_command
-    : TIMING (START timing_text = id_expression* | SHOW | STOP)?
-    ;
-
-clear_command
-    : CLEAR (COLUMN? regular_id) | ALL
     ;
 
 // Common
@@ -7612,6 +7723,7 @@ type_spec
 datatype
     : native_datatype_element precision_part? (WITH LOCAL? TIME ZONE | CHARACTER SET char_set_name)?
     | INTERVAL (YEAR | DAY) ('(' expression ')')? TO (MONTH | SECOND) ('(' expression ')')?
+    | VECTOR '(' (numeric | ASTERISK) (',' (regular_id | ASTERISK) (',' (regular_id | ASTERISK))?)? ')'
     ;
 
 precision_part
@@ -7928,16 +8040,13 @@ regular_id
     | ENCLOSED
     | ERROR_INDEX
     | ERROR_CODE
-    | ERR
     | EXCEPTION
     | EXCEPTION_INIT
     | EXCEPTIONS
     | EXISTS
-    | EXEC
     | EXIT
     | EXTEND
     | FIELDS
-    | FILE_EXT
     | FILESTORE
     | FLOAT
     | FORALL
@@ -7959,7 +8068,6 @@ regular_id
     | NUMBER
     | ORADATA
     | ORC
-    | OSERROR
     | OUT
     | OVERRIDING
     | P_LETTER
@@ -7989,7 +8097,6 @@ regular_id
     | SMALLINT
     | STRUCT
     | SQLDATA
-    | SQLERROR
     | SUBTYPE
     | T_LETTER
     | TDO
@@ -8014,6 +8121,7 @@ regular_id
     | DATE_FORMAT
     | CSV
     | CHARACTERSET
+    | VECTOR
     ;
 
 non_reserved_keywords_in_18c
@@ -8044,6 +8152,7 @@ non_reserved_keywords_in_12c
     | ARCHIVAL
     | ARCHIVED
     | ASIS
+    | ASSERTION
     | ASSIGN
     | AUTO_LOGIN
     | AUTO_REOPTIMIZE
@@ -8320,6 +8429,7 @@ non_reserved_keywords_in_12c
     | ROLESET
     | ROWID_MAPPING_TABLE
     | RUNNING
+    | SATISFY
     | SAVE
     | SCRUB
     | SDO_GEOM_MBR
@@ -8441,6 +8551,7 @@ non_reserved_keywords_pre12c
     | ANALYZE
     | ANCILLARY
     | AND_EQUAL
+    | ANNOTATIONS
     | ANTIJOIN
     | ANYSCHEMA
     | APPENDCHILDXML
@@ -8449,6 +8560,7 @@ non_reserved_keywords_pre12c
     | APPLY
     | ARCHIVELOG
     | ARCHIVE
+    | ARE
     | ARRAY
     | ASCII
     | ASCIISTR
@@ -8470,20 +8582,23 @@ non_reserved_keywords_pre12c
     | AUTOEXTEND
     | AUTOMATIC
     | AUTO
+    | AUTOBACKUP
     | AVAILABILITY
     | AVG
     | BACKUP
+    | BACKUPSET
     | BASICFILE
     | BASIC
     | BATCH
     | BECOME
     | BEFORE
-    | BEGIN
     | BEGIN_OUTLINE_DATA
     | BEHALF
     | BFILE
     | BFILENAME
+    | BIG
     | BIGFILE
+    | BIGINT
     | BINARY_DOUBLE_INFINITY
     | BINARY_DOUBLE
     | BINARY_DOUBLE_NAN
@@ -8524,6 +8639,7 @@ non_reserved_keywords_pre12c
     | CACHE_TEMP_TABLE
     | CALL
     | CANCEL
+    | CANONICAL
     | CARDINALITY
     | CASCADE
     | CASE
@@ -8536,8 +8652,10 @@ non_reserved_keywords_pre12c
     | CHAINED
     | CHANGE_DUPKEY_ERROR_INDEX
     | CHANGE
+    | CHANGETRACKING
     | CHARACTER
     | CHAR_CS
+    | CHARACTERS
     | CHARTOROWID
     | CHECK_ACL_REWRITE
     | CHECKPOINT
@@ -8562,6 +8680,7 @@ non_reserved_keywords_pre12c
     | CO_AUTH_IND
     | COLD
     | COLLECT
+    | COLLECTION
     | COLUMNAR
     | COLUMN_AUTH_INDICATOR
     | COLUMN
@@ -8573,6 +8692,7 @@ non_reserved_keywords_pre12c
     | COMMITTED
     | COMPACT
     | COMPATIBILITY
+    | COMPATIBLE
     | COMPILE
     | COMPLETE
     | COMPLIANCE
@@ -8580,8 +8700,10 @@ non_reserved_keywords_pre12c
     | COMPOSITE_LIMIT
     | COMPOSITE
     | COMPOUND
+    | COMPUTATION
     | COMPUTE
     | CONCAT
+    | CONCURRENT
     | CONFIRM
     | CONFORMING
     | CONNECT_BY_CB_WHR_ONLY
@@ -8649,10 +8771,12 @@ non_reserved_keywords_pre12c
     | DATAFILE
     | DATAFILES
     | DATA
+    | DATAGUARDCONFIG
     | DATAOBJNO
     | DATAOBJ_TO_PARTITION
     | DATE_MODE
     | DAY
+    | DAY_TO_SECOND
     | DBA
     | DBA_RECYCLEBIN
     | DBLINK
@@ -8671,6 +8795,7 @@ non_reserved_keywords_pre12c
     | DECR
     | DECRYPT
     | DEDUPLICATE
+    | DEFAULTIF
     | DEFAULTS
     | DEFERRABLE
     | DEFERRED
@@ -8679,6 +8804,7 @@ non_reserved_keywords_pre12c
     | DEGREE
     | DELAY
     | DELETEXML
+    | DELIMITED
     | DEMAND
     | DENSE_RANKM
     | DENSE_RANK
@@ -8694,6 +8820,7 @@ non_reserved_keywords_pre12c
     | DIRECT_LOAD
     | DIRECTORY
     | DIRECT_PATH
+    | DIRECTIO
     | DISABLE
     | DISABLE_PRESET
     | DISABLE_RPKE
@@ -8720,6 +8847,7 @@ non_reserved_keywords_pre12c
     | DROP_GROUP
     | DST_UPGRADE_INSERT_CONV
     | DUMP
+    | DUMPSET
     | DYNAMIC
     | DYNAMIC_SAMPLING_EST_CDN
     | DYNAMIC_SAMPLING
@@ -8731,6 +8859,7 @@ non_reserved_keywords_pre12c
     | ELIMINATE_JOIN
     | ELIMINATE_OBY
     | ELIMINATE_OUTER_JOIN
+    | EMBEDDED
     | EMPTY_BLOB
     | EMPTY_CLOB
     | EMPTY_
@@ -8740,6 +8869,7 @@ non_reserved_keywords_pre12c
     | ENCRYPTION
     | ENCRYPT
     | END_OUTLINE_DATA
+    | ENDIAN
     | ENFORCED
     | ENFORCE
     | ENQUEUE
@@ -8751,6 +8881,7 @@ non_reserved_keywords_pre12c
     | ERROR_ON_OVERLAP_TIME
     | ERRORS
     | ESCAPE
+    | ESCAPED
     | ESTIMATE
     | EVALNAME
     | EVALUATION
@@ -8802,6 +8933,7 @@ non_reserved_keywords_pre12c
     | FIRST
     | FIRST_ROWS
     | FIRST_VALUE
+    | FIXED
     | FLAGGER
     | FLASHBACK
     | FLASH_CACHE
@@ -8843,6 +8975,7 @@ non_reserved_keywords_pre12c
     | GUARANTEED
     | GUARANTEE
     | GUARD
+    | HADOOP_TRAILERS
     | HASH_AJ
     | HASHKEYS
     | HASH
@@ -8854,6 +8987,7 @@ non_reserved_keywords_pre12c
     | HEXTOREF
     | HIDDEN_KEYWORD
     | HIDE
+    | HIERARCHIES
     | HIERARCHY
     | HIGH
     | HINTSET_BEGIN
@@ -8939,6 +9073,7 @@ non_reserved_keywords_pre12c
     | INVALIDATE
     | INVISIBLE
     | IN_XQUERY
+    | INPUTFORMAT
     | ISOLATION_LEVEL
     | ISOLATION
     | ITERATE
@@ -8959,6 +9094,7 @@ non_reserved_keywords_pre12c
     | LAST
     | LAST_VALUE
     | LATERAL
+    | LATEST
     | LAYER
     | LDAP_REGISTRATION_ENABLED
     | LDAP_REGISTRATION
@@ -8987,10 +9123,13 @@ non_reserved_keywords_pre12c
     | LINK
     | LISTAGG
     | LIST
+    | LITTLE
+    | LLS
     | LN
     | LNNVL
     | LOAD
     | LOB
+    | LOBFILE
     | LOBNVL
     | LOBS
     | LOCAL_INDEXES
@@ -9265,6 +9404,11 @@ non_reserved_keywords_pre12c
     | NO_XMLINDEX_REWRITE_IN_SELECT
     | NO_XMLINDEX_REWRITE
     | NO_XML_QUERY_REWRITE
+    | NOCHECK
+    | NODIRECTIO
+    | NOEXTEND
+    | NOSCALE
+    | NOSHARD
     | NTH_VALUE
     | NTILE
     | NULLIF
@@ -9290,6 +9434,7 @@ non_reserved_keywords_pre12c
     | OLD_PUSH_PRED
     | OLTP
     | ONLINE
+    | ONLINELOG
     | ONLY
     | OPAQUE
     | OPAQUE_TRANSFORM
@@ -9304,6 +9449,7 @@ non_reserved_keywords_pre12c
     | OPTIMIZER_FEATURES_ENABLE
     | OPTIMIZER_GOAL
     | OPT_PARAM
+    | OPTIONALLY
     | ORA_BRANCH
     | ORADEBUG
     | ORA_DST_AFFECTED
@@ -9329,6 +9475,7 @@ non_reserved_keywords_pre12c
     | OUTLINE_LEAF
     | OUTLINE
     | OUT_OF_LINE
+    | OUTPUTFORMAT
     | OVERFLOW_
     | OVERFLOW_NOMOVE
     | OVERLAPS
@@ -9343,6 +9490,7 @@ non_reserved_keywords_pre12c
     | PARALLEL
     | PARAMETERS
     | PARAM
+    | PARAMETERFILE
     | PARENT
     | PARITY
     | PARTIALLY
@@ -9380,6 +9528,7 @@ non_reserved_keywords_pre12c
     | PFILE
     | PHYSICAL
     | PIKEY
+    | PIPE
     | PIV_GB
     | PIVOT
     | PIV_SSF
@@ -9504,6 +9653,7 @@ non_reserved_keywords_pre12c
     | REJECT
     | REKEY
     | RELATIONAL
+    | RELIES_ON
     | RELY
     | REMAINDER
     | REMOTE_MAPPED
@@ -9590,6 +9740,8 @@ non_reserved_keywords_pre12c
     | SEQUENCED
     | SEQUENCE
     | SEQUENTIAL
+    | SERDE
+    | SERDEPROPERTIES
     | SERIALIZABLE
     | SERVERERROR
     | SERVICE
@@ -9602,6 +9754,7 @@ non_reserved_keywords_pre12c
     | SETTINGS
     | SET_TO_JOIN
     | SEVERE
+    | SHARD
     | SHARED
     | SHARED_POOL
     | SHOW
@@ -9617,6 +9770,7 @@ non_reserved_keywords_pre12c
     | SINGLETASK
     | SINH
     | SIN
+    | SIZES
     | SKIP_EXT_OPTIMIZER
     | SKIP_
     | SKIP_UNQ_UNUSABLE_IDX
@@ -9643,6 +9797,7 @@ non_reserved_keywords_pre12c
     | STANDBY
     | STAR
     | STAR_TRANSFORMATION
+    | STARTOF
     | STARTUP
     | STATEMENT_ID
     | STATEMENT_QUEUING
@@ -9970,14 +10125,15 @@ non_reserved_keywords_pre12c
     | TEMPLATE_TABLE
     | TEMPORARY
     | TEMP_TABLE
+    | TERMINATED
     | TEST
     | THAN
     | THE
     | THEN
+    | THESE
     | THREAD
     | THROUGH
     | TIME
-    | TIMING
     | TIMEOUT
     | TIMES
     | TIMESTAMP
@@ -9988,6 +10144,7 @@ non_reserved_keywords_pre12c
     | TIME_ZONE
     | TIMEZONE_OFFSET
     | TIMEZONE_REGION
+    | TINYINT
     | TIV_GB
     | TIV_SSF
     | TO_BINARY_DOUBLE
@@ -10015,6 +10172,7 @@ non_reserved_keywords_pre12c
     | TRAILING
     | TRANSACTION
     | TRANSFORM_DISTINCT_AGG
+    | TRANSFORMS
     | TRANSITIONAL
     | TRANSITION
     | TRANSLATE
@@ -10040,6 +10198,7 @@ non_reserved_keywords_pre12c
     | UNDO
     | UNDROP
     | UNIFORM
+    | UNIONTYPE
     | UNISTR
     | UNLIMITED
     | UNLOAD
@@ -10098,6 +10257,9 @@ non_reserved_keywords_pre12c
     | VARRAY
     | VARRAYS
     | VAR_SAMP
+    | VARCHARC
+    | VARRAW
+    | VARRAWC
     | VARYING
     | VECTOR_READ
     | VECTOR_READ_TRACE
@@ -10125,10 +10287,12 @@ non_reserved_keywords_pre12c
     | WITHIN
     | WITHOUT
     | WORK
+    | WORKERID
     | WRAPPED
     | WRITE
     | XDB_FASTPATH_INSERT
     | X_DYN_PRUNE
+    | XDB
     | XID
     | XML2OBJECT
     | XMLATTRIBUTES
@@ -10159,12 +10323,16 @@ non_reserved_keywords_pre12c
     | XMLSCHEMA
     | XMLSERIALIZE
     | XMLTABLE
+    | XMLTAG
     | XMLTRANSFORMBLOB
     | XMLTRANSFORM
     | XMLTYPE
     | XPATHTABLE
     | XS_SYS_CONTEXT
+    | XTRANSPORT
     | YEAR
+    | YEAR_TO_MONTH
     | YES
     | ZONE
+    | ZONED
     ;

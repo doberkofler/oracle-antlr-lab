@@ -10,20 +10,19 @@ const fixture = (name: string): string => readFileSync(path.join(import.meta.dir
 const isDirective = (name: string): boolean => name.startsWith('DOLLAR_');
 
 describe('symbolic token streams', () => {
-	it.each(['conditional-disabled.sql', 'conditional-enabled.sql', 'conditional-nested.sql'])('hides directives in %s', (name) => {
+	it.each(['conditional-disabled.sql', 'conditional-enabled.sql', 'conditional-nested.sql'])('preprocesses directives in %s', (name) => {
 		const source = fixture(name);
-		const raw = tokenizeSource(source, { conditional: false }).types.map(tokenName);
-		const prepared = tokenizeSource(source).types.map(tokenName);
+		const tokens = tokenizeSource(source).types.map(tokenName);
 
-		expect(raw.filter(isDirective).length).toBeGreaterThan(0);
-		expect(prepared.filter(isDirective)).toEqual([]);
+		expect(tokens.filter(isDirective)).toEqual([]);
+		expect(tokens.filter((token) => token === 'CHAR_STRING')).toHaveLength(1);
 	});
 
 	it('resolves EOF and lexer symbolic names', () => {
-		const directive = PlSqlLexer.symbolicNames.indexOf('DOLLAR_IF');
+		const solidus = PlSqlLexer.symbolicNames.indexOf('SOLIDUS');
 
 		expect(tokenName(-1)).toBe('EOF');
-		expect(tokenName(directive)).toBe('DOLLAR_IF');
+		expect(tokenName(solidus)).toBe('SOLIDUS');
 	});
 
 	it('keeps source offsets out of the token signature', () => {

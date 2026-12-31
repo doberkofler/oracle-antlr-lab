@@ -12,11 +12,10 @@ export type LexedTokens = Readonly<{
  * Lexes source under the same conditional-compilation boundary as `parseSource`.
  *
  * @param source - Oracle source text.
- * @param options - Set `conditional: false` to inspect raw directives.
  * @returns Token types and channels in stream order.
  */
-export const tokenizeSource = (source: string, options: Readonly<{ conditional?: boolean }> = {}): LexedTokens => {
-	const prepared = options.conditional === false ? source : prepareConditional(source);
+export const tokenizeSource = (source: string): LexedTokens => {
+	const prepared = prepareConditional(source);
 	const lexer = new PlSqlLexer(CharStream.fromString(prepared));
 	lexer.removeErrorListeners();
 	const tokens = lexer.getAllTokens();

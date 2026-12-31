@@ -1,22 +1,38 @@
 {
-	"schemaVersion": 3,
+	"schemaVersion": 4,
 	"upstream": {
-		"commit": "9fa9f94b20cd3225bd84f27554515da207ec39ff",
+		"commit": "098b810e1beaacb89ea5fadb50b14939fc04de7a",
 		"lexer": {
 			"path": "sql/plsql/PlSqlLexer.g4",
-			"sha256": "aaddaa2f9d40e10ab71e83a402499ae893aa7f03497a631e5c12f2c4cd1d2567"
+			"sha256": "ef0f6505577d1602f79567125acb61478e8f41fcbc8b1147b3a96bde694054c6"
 		},
 		"parser": {
 			"path": "sql/plsql/PlSqlParser.g4",
-			"sha256": "592733617486cb835e37f6c58a8eb40ab5c9d24d29ce58e193ad16d369563b87"
+			"sha256": "ec54d0317a6a92763b1aad4108d2d8fb2bb6cdd497bf84c6eb07b3c23e62657b"
 		},
 		"lexerBase": {
 			"path": "sql/plsql/Antlr4ng/PlSqlLexerBase.ts",
-			"sha256": "60463fb2d8e19ff40b77f1428056f74c7d19bb55263451a0f4a84670e227ae91"
+			"sha256": "5a34125bb061564445a453c913e4cb1b77c03144b1813e911c583cbd4c47ac6c"
 		},
 		"parserBase": {
 			"path": "sql/plsql/Antlr4ng/PlSqlParserBase.ts",
-			"sha256": "c9a02af5ccecbcc9d285101d9be0ffb97532f61a06e44a5f88a0d0b6b41541cf"
+			"sha256": "6da8b47751c322893cf4caac75e8a970a5677ecd3f0beecbc22deaf1043d29a2"
+		},
+		"preprocessor": {
+			"path": "sql/plsql/Antlr4ng/PlSqlPreprocessor.ts",
+			"sha256": "8d2ecb213343cf28e20f8817347aa9d0b2dc5de4588652315ec0c7d7148b23d8"
+		},
+		"javaLexerBase": {
+			"path": "sql/plsql/Java/PlSqlLexerBase.java",
+			"sha256": "6aa8c0969318ebeb8b11c78f7b05c799bff40d6b031c509756137f4bc9526f34"
+		},
+		"javaParserBase": {
+			"path": "sql/plsql/Java/PlSqlParserBase.java",
+			"sha256": "d3debadef46f1686ff1a434d9e9fc83adab832ca8924c3b72b586ac3e2176435"
+		},
+		"javaPreprocessor": {
+			"path": "sql/plsql/Java/PlSqlPreprocessor.java",
+			"sha256": "3a5dd30b37edb97cd111701b3800472333d26006eb416c5f736b782ca753cdcc"
 		}
 	},
 	"adaptations": [
@@ -30,8 +46,9 @@
 		}
 	],
 	"adapted": {
-		"lexerSha256": "1c9e968dc8fb13743cc23863920035a60eb80cc376fb56b38d4f54c69f3880d5",
-		"parserSha256": "314e8a357576dde42f400f9c634037f35bc577b8b731874650acf74d3aa3302f",
-		"parserBaseSha256": "db721c61bfaa316244375296450507e44dec6f4353cdf105c0178a92672905ff"
+		"lexerSha256": "22732dea69428daaf0c6e000b789cda31b62eba4edd1293234bfbb6bdaf0644f",
+		"parserSha256": "3a4f2bc1c43904c712a1431197434339e3fc11bbba67ac84916061f57dcbba09",
+		"parserBaseSha256": "730b42d1a0fa0ff2f21002f80ec4054244b364ef444b4c3cee0d047992d2f0b8",
+		"preprocessorSha256": "efd0d20c1c084e9dcc607e4595d23760d0655e189fad1cea3418bdd8f0919afc"
 	}
 }
